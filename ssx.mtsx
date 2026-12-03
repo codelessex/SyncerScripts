@@ -1,0 +1,36 @@
+{
+    name: ["SSX", ".ssx", ".ss"]
+    comment: {startsWith: "//"}
+    bracketPairs: ["{}", "[]", "()"]
+    contains: [
+        {
+            start: {match: /\/\*/, 0: "comment"}
+            end: {match: /\*\//, 0: "comment"}
+            style: "comment"
+        }
+        {
+            start: {match: /"/, 0: "string"}
+            end: {match: /"/, 0: "string"}
+            style: "string"
+            contains: [
+                {match: /\\./, 0: "strEscape"}
+            ]
+        }
+        {
+            start: {match: /`/, 0: "string"}
+            end: {match: /`/, 0: "string"}
+            style: "string"
+            contains: [
+                {match: /\\./, 0: "strEscape"}
+                {match: /\{\{|\}\}/, 0: "strEscape"}
+                {match: /\{[^}]*\}/, 0: "meta"}
+            ]
+        }
+        {match: keywordsToRegex("fn let const return if elif else while do for break continue true false"), 0: "keyword"}
+        {match: keywordsToRegex("Int Int32 Int64 Float Float32 Float64 Bool String Text"), 0: "keyword2"}
+        {match: keywordsToRegex("print render path method status"), 0: "function"}
+        {number: "10|F|E", style: "number"}
+        {match: /[A-Za-z_][A-Za-z0-9_]*?(?=\()/, 0: "variable"}
+        {match: /==|!=|<=|>=|&&|\|\||[+\-*\/\%=<>!;:,(){}]/, 0: "operator"}
+    ]
+}
