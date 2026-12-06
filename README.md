@@ -33,6 +33,17 @@ To install another release, set `SSX_VERSION` first, for example `SSX_VERSION=0.
 
 ---
 
+## Editor support
+
+- **VS Code:** install the `ssx-language-0.0.1.vsix` package with
+  **Extensions: Install from VSIX**.
+- **Acode:** install `ssx-acode-plugin.zip` with Acode's plugin installer. The
+  plugin adds syntax highlighting for `.ss` and `.ssx` files.
+- **MT Manager:** open `ssx.mtsx` in MT Manager to install the SSX syntax
+  highlighting rules.
+
+---
+
 ## Part 1: Your first program
 
 Create a file called `hello.ss`:
@@ -51,7 +62,7 @@ Output:
 
 Things to notice:
 - Every program needs a `fn main() { ... }`. The program starts there.
-- Each statement ends with a semicolon `;`.
+- A semicolon is optional at the end of a line or just before `}`. The two separators in a `for` header are still required.
 - `print` shows text or numbers on the screen. It can take several values, separated by commas. They are printed with spaces between them.
 - Text goes in double quotes `"..."`.
 
@@ -88,8 +99,21 @@ Output:
 | `Float64` | numbers with a dot                  | `let f = 2.5;`   |
 | `Bool`    | `true` or `false`                   | `let ok = true;` |
 | `String`  | text (`Text` also works)            | `let s = "hi";`  |
+| `Array`   | an ordered, mutable list             | `let a: Array = [];` |
+| `Any`     | any value, including object literals | `let item: Any = {"name": "Ana"};` |
+| `Object`  | alias for `Any`                      | `let item: Object = {name: "Ana"};` |
 
 Int32 and Int64 can be mixed in one calculation. So can Float32 and Float64. Other mixes, like a number and a text, are an error.
+In an `Any` object literal, keys may be identifiers or quoted strings. Properties
+can be read or assigned with dot notation; `stringify(object)` converts it to JSON.
+Use `Any[]` for a mixed-value array and `String[]` for a string-only array. `Array`
+remains available for an inferred-element array.
+
+    let response: Any = {"names": ["Ana", "Bo"], "active": true}
+    let mixed: Any[] = [response, "ready", 3]
+    let names: String[] = ["Ana", "Bo"]
+
+Array items must have one consistent type unless the array is explicitly `Any[]`.
 
 If a value is too big for its type, ssx stops with an error. For example, `let small: Int32 = 99999999999;` is an error.
 
@@ -295,6 +319,62 @@ To print a real `{` or `}`, write it twice: `{{` and `}}`.
 
 Output: `4`
 
+### Arrays
+
+Arrays use square brackets. Items in an array have the same type; use an empty array with `push` to build one incrementally.
+
+    let scores = [10, 20]
+    scores[1] = 25
+    push(scores, 30)
+    print(scores[0], scores.length, len(scores))
+
+`push(array, value)` appends a value and returns the new length. Array indexes start at `0`; an invalid index is an error.
+
+### Native HTML
+
+Write markup directly inside `html { ... }`. `{expression}` inserts a value and HTML-escapes it.
+
+    struct User { name: String }
+
+    fn Title(prefix: String, name: String) {
+      return html { <h1>{prefix} {name}</h1> }
+    }
+
+    fn home() {
+      let user = User { name: "Ana" }
+      return html {
+        <script type="text/ssx">
+          fn hi() { print("Clicked") }
+          fn increment() {
+            let count = state("counter", 0)
+            setState("counter", count + 1)
+          }
+        </script>
+        <Title name={user.name} prefix="Halo" />
+        <button onClick={hi}>Klik</button>
+        <p data-ssx-state="counter">0</p>
+        <button onClick={increment}>Tambah</button>
+      }
+    }
+
+`<script type="text/ssx">` compiles its SSX function declarations to JavaScript in the generated page (`print` becomes `console.log`). Use function-valued event props such as `onClick={hi}`; supported events include click, double-click, input, change, submit, keydown, keyup, focus, and blur. Ordinary `<script>` blocks are preserved as JavaScript. The HTML block is an expression, so it can be returned from a function or used as a value. Static markup and attributes are preserved as written.
+
+Functions that return `html { ... }` can be used as uppercase components. Named attributes map to function parameters; use `{expression}` for dynamic props. Components can also accept nested markup through a `children: String` parameter:
+
+    fn Panel(children: String) {
+      return html { <section>{children}</section> }
+    }
+
+    fn home() {
+      return html { <Panel><strong>Nested content</strong></Panel> }
+    }
+
+Child markup is passed as trusted HTML; ordinary interpolated values remain HTML-escaped.
+
+The compiled-script `state(key, initial)` and `setState(key, value)` functions provide minimal browser state. Add `data-ssx-state="key"` to an element to update its text when that state changes. This is a small binding mechanism, not React hooks or full component re-rendering.
+
+Same-origin links are navigated client-side: SSX updates the page and URL, and supports browser back/forward. External links and unsupported responses use normal browser navigation.
+
 ### Newlines and quotes inside text
 
 Use `\n` for a new line, `\t` for a tab, `\"` for a double quote, and `\\` for a backslash.
@@ -305,7 +385,7 @@ Use `\n` for a new line, `\t` for a tab, `\"` for a double quote, and `\\` for a
 
 ssx stops and shows a report like this:
 
-    error: use of moved value 'a' (a Text value moves when assigned to another variable)
+    error: use of moved value 'a' (Text and Array values move when assigned to another variable)
       --> hello.ss:4:9
        4 |   print(a);
          |         ^
@@ -322,7 +402,7 @@ How to read it:
 
 | Message (short)                        | What to do                                              |
 |----------------------------------------|---------------------------------------------------------|
-| `expected ';'`                         | Add a semicolon at the end of the line before the caret. |
+| `expected ';' or end of line`          | Check statement boundaries and the `for` header separators. |
 | `unknown variable 'x'`                 | Declare it with `let x = ...;` before using it. Check the spelling. |
 | `unknown function 'x'`                 | Check the spelling, or write the `fn x(...)` for it.   |
 | `const 'x' needs a type`               | Write the type: `const x: Int64 = 5;`.                 |
@@ -378,6 +458,14 @@ Output: `42`
 - Only functions listed in `export { ... };` can be used from outside.
 - The file path is relative to the file that does the importing.
 
+## Telegram Bot API helper
+
+The [`telegram.ss`](telegram.ss) module wraps common Telegram Bot API methods
+and provides `apiCall` for any method. See the [Telegram setup and API
+guide](docs/telegram-bot-api.md) and the [polling echo bot example](examples/telegram_bot.ss).
+The example reads `TELEGRAM_BOT_TOKEN` from the environment; do not commit bot
+tokens to source control.
+
 ---
 
 ## Part 11: Making a web server
@@ -386,20 +474,17 @@ Routes say which code runs for which web address.
 
 Create `server.ss`:
 
-    fn greet(name: String) {
-      print("Hi", name);
-    }
-
     route GET "/hello/:name" {
-      greet(param("name"));
+      print("request:", param("name"));
+      return html { <p>Hi {param("name")}</p> }
     }
 
     route GET "/search" {
-      print("you searched for", param("q"));
+      return html { <p>You searched for {param("q")}</p> }
     }
 
     route POST "/form" {
-      print("received", param("who"));
+      return html { <p>Received {param("who")}</p> }
     }
 
 Start it:
@@ -408,18 +493,17 @@ Start it:
 
 Then open `http://localhost:8080/hello/ana` in a browser, or use curl:
 
-    curl localhost:8080/hello/ana                    -> Hi ana
-    curl "localhost:8080/search?q=tea"              -> you searched for tea
-    curl -X POST -d "who=budi" localhost:8080/form  -> received budi
+    curl localhost:8080/hello/ana
+    curl "localhost:8080/search?q=tea"
+    curl -X POST -d "who=budi" localhost:8080/form
 
 Things to know:
 - `:name` in a path is a variable part of the address. Read it with `param("name")`.
 - `param("q")` also reads `?q=...` from the address, and reads form fields sent by POST.
-- Whatever you `print` becomes the page the browser sees.
-- Use `print` for a whole sentence in one call. Spaces between separate values are added for you.
-- Pick the response code with `status(404);` before printing. Example: `status(404); print("not found");`.
+- `return html { ... }` creates the browser response. `print(...)` logs to the terminal, like `console.log`, and does not add content to the response.
+- Pick the response code with `status(404);` before returning a response.
 - `redirect("/hello/ana");` sends the browser to another address.
-- For JSON, set the type with `json` and print it: `print(json("{\"ok\": true}"));`.
+- For JSON, return it: `return json("{\"ok\": true}");`.
 - A matching path with the wrong method gets 405. A path with no route gets 404.
 - Once you have routes, `main` is not run for each request.
 
@@ -486,7 +570,9 @@ Note: `drawText` (writing words in the window) is not available yet.
 
 ## Part 14: Built-in function list
 
-Core: `print`, `len`, `debug`, `warn`, `error`, `env`, `osName`, `cwd`, `fileRead`, `fileWrite`, `randomBytes`, `cryptoBytes`.
+Core: `print`, `len`, `push`, `debug`, `warn`, `error`, `env`, `osName`, `cwd`, `fileRead`, `fileWrite`, `randomBytes`, `cryptoBytes`, `toString`, `stringify`, `toOwned`, `urlEncode`, `jsonGet`, `jsonHas`, `jsonLength`, `parseInt`, `startsWith`, `indexOf`, `substring`.
+
+HTTP: `fetch`.
 
 Web (used with `route`): `path`, `method`, `param`, `body`, `status`, `redirect`, `cookie`, `setCookie`, `session`, `contentType`, `json`, `cors`, `logRequest`, `htmlEscape`, `render`.
 - `render(template, key, value, ...)` fills `{{key}}` placeholders in a text template and escapes the values for HTML, so user input is safe.
@@ -508,7 +594,52 @@ Commands:
     ssx --version
     ssx --self-test
 
-`run` also reads a file named `.env` in the same folder as your script, and makes its `NAME=value` lines available as environment variables.
+### HTTP and JSON helpers
+
+`fetch` makes a synchronous HTTP/HTTPS request using native sockets and TLS:
+WinHTTP on Windows, and sockets with OpenSSL on Linux, macOS, FreeBSD, and
+Termux. The SSX runtime and `ssx install` do not require curl or libcurl.
+It follows HTTP/HTTPS redirects, uses a 5-second connect timeout and 20-second
+I/O timeouts, and rejects response bodies larger than 8 MiB:
+
+    let response = fetch("https://example.com/data")
+    let posted = fetch("https://example.com/api", "POST", "{\"name\":\"Ana\"}", "application/json")
+    print(response.status, response.ok, response.body)
+
+The method and body are optional (`GET` is the default); methods must be
+uppercase. The optional fourth argument sets the request `Content-Type`.
+`response` has `status` (Int64), `ok` (Bool for 2xx status), and `body` (Text).
+Binary response bodies are rejected; `fetch` is a text API, not a file downloader.
+Errors such as DNS, TLS, timeout, and response-size failures stop the program
+with an error rather than returning an empty response.
+
+Other useful built-ins:
+
+- `urlEncode(text)` percent-encodes text for URL query parameters.
+- `jsonGet(jsonText, "result[0].name")` returns a decoded string or raw JSON
+  for a number, boolean, null, object, or array.
+- `jsonHas(jsonText, path)` checks whether an optional field exists.
+- `jsonLength(jsonArrayOrObject)` counts top-level array items or object keys.
+- `parseInt(text)` converts a decimal integer to Int64 and errors on invalid or
+  out-of-range input.
+- `startsWith(text, prefix)` checks a prefix; `indexOf(text, search)` returns a
+  zero-based byte index or `-1`.
+- `substring(text, start, end)` copies a half-open range using UTF-8 byte
+  indexes (`end` is exclusive).
+- `env("NAME")` reads one environment variable. Bind several at once with
+  `let { SECRET_BLABLA, GOONERS } = env()`; each binding is Text. Missing
+  variables are bound to an empty string, matching `env("NAME")`.
+- `stringify(value)` converts an SSX scalar, array, or struct to JSON text.
+- `toString(value)` converts a scalar to readable text; arrays and structs use
+  JSON text.
+- `toOwned(value)` deep-copies Text, Array, and Struct values into new owned
+  storage; numbers and booleans are copied directly.
+
+Method spellings are also available where a receiver makes sense:
+`value.toString()`, `value.stringify()`, and `value.toOwned()`.
+`response.json()` returns and validates a response's JSON body; use
+`response.json().parse("result[0].name")` to extract a path. SSX currently
+returns JSON values as Text rather than creating dynamically typed objects.
 
 ---
 
@@ -568,14 +699,18 @@ The libraries go into a folder called `ssx_modules/`. Do not edit that folder by
 - `version` must match the `version` in `ssx.toml`. A leading `v` is ignored when comparing, so `v1.2.0` and `1.2.0` match.
 - `main` is the file that contains the library's code. If you leave it out, `main.ss` is used.
 
-### libcurl and zlib (installed for you)
+### OpenSSL and zlib (installed for you)
 
-`ssx install` downloads over the internet, so it needs two system libraries: libcurl and zlib. If they are missing, `ssx install` installs them with the package manager of your system:
+`ssx install` downloads HTTPS archives and extracts gzip files. On POSIX
+systems it needs OpenSSL's runtime libraries and zlib; Windows uses its built-in
+WinHTTP for HTTPS and needs zlib. If libraries are missing, the installer offers
+to install them with your system package manager:
 
 | Where you are          | Tool used                                  |
 |------------------------|--------------------------------------------|
 | Windows                | `winget`                                   |
 | Termux (Android)       | `pkg`                                      |
+| FreeBSD                | `pkg`                                      |
 | macOS                  | `brew`                                     |
 | Alpine Linux           | `apk`                                      |
 | Debian / Ubuntu        | `apt-get`                                  |
@@ -586,14 +721,15 @@ The libraries go into a folder called `ssx_modules/`. Do not edit that folder by
 
 Before it runs anything, ssx prints the exact commands, for example:
 
-    libcurl and zlib are needed. Installing with apt (Debian/Ubuntu):
+    Native HTTPS support and zlib are needed. Installing with apt (Debian/Ubuntu):
       $ apt-get update
-      $ apt-get install -y libcurl4t64 zlib1g || apt-get install -y libcurl4 zlib1g
+      $ apt-get install -y libssl3t64 zlib1g || apt-get install -y libssl3 zlib1g
 
 Notes:
 - On Linux, ssx uses `sudo` when you are not root. You may be asked for your password.
 - If the libraries are already installed, nothing is installed again.
-- If the automatic install does not work, ssx prints a **WARNING** with the reason and the install command for your system. Run that command yourself, then run `ssx install` again. `ssx run` and `ssx check` still work without these libraries.
+- On POSIX systems, plain `http://` requests use sockets directly; HTTPS uses OpenSSL.
+- If automatic installation does not work, ssx prints a **WARNING** with the reason and the install command for your system. Run that command yourself, then run `ssx install` again.
 
 Environment variables:
 - `SSX_NO_AUTO_INSTALL=1`: print the install commands but do not run them. Run them yourself, then run `ssx install`.
@@ -610,7 +746,7 @@ You do not need the `curl` or `tar` programs.
 | `calls it 'x' but its ssx.json says 'y'`   | Change the name in `ssx.toml` or in the library's `ssx.json`. |
 | `asks for 1.0.9 but ssx.json has 1.0.0`    | Change the version in `ssx.toml` to match the library.     |
 | `download failed`                          | Check the URL and your internet connection.                |
-| `WARNING ... no supported package manager` | Install libcurl and zlib by hand (the warning lists the commands), then run `ssx install` again. |
+| `WARNING ... no supported package manager` | Install OpenSSL (POSIX only) and zlib by hand (the warning lists commands), then run `ssx install` again. |
 | `WARNING ... automatic install is turned off` | You set `SSX_NO_AUTO_INSTALL`. Run the printed commands yourself. |
 | `WARNING ... this command failed`          | The package step failed. Run the command shown, with sudo if needed. |
 | `WARNING ... still cannot be loaded`       | The libraries were installed but ssx cannot find them. Check the install output. |
@@ -622,6 +758,7 @@ A failed install can leave files behind in `ssx_modules/`. Delete that folder an
 ## Limits
 
 - In `run` mode, memory is released when the program exits. A loop that builds many strings keeps them until then, so keep big loops light.
+- SSX is interpreted by a C runtime. It can be optimized, but it cannot be guaranteed to run faster than optimized native C or Rust for every workload; benchmark the program that matters.
 - The stack trace always names `main` as the current function.
 - Errors caught by `try` are not printed, so a silently caught error can hide a bug.
 - `drawText` is not implemented yet.
@@ -639,13 +776,17 @@ A failed install can leave files behind in `ssx_modules/`. Delete that folder an
 ssx is designed so that a value has one owner at a time:
 
 - **Text moves.** `let b = a;` gives the text to `b`, and the checker stops any later use of `a` before the program runs. Two names never own the same text, so the same memory is never freed twice or read after it is freed.
+- **Arrays move and are bounds-checked.** Indexes must be non-negative and less than the array length; invalid reads and writes report an error.
 - **Structs are shared, not moved.** `let b = a;` on a struct makes `a` and `b` point to the same struct, so changing `b.x` also changes `a.x`. Make a new struct if you want an independent copy.
-- **Array and index checks.** Out-of-range `dbCell` rows and columns, and bad key names, are errors with a message, not crashes.
+- **Checked sizes.** Allocation multiplication, string-buffer growth, array growth, and temporary allocation tracking check for size overflow before allocating.
+- **Request cleanup.** Temporary allocations made while handling a web request are released after the response. A hash index keeps realloc tracking from requiring a linear scan; its storage is reused across requests.
+- **Data boundaries.** HTML interpolation escapes ordinary values, event callbacks accept only function identifiers, and cookie-bearing web responses are marked `private, no-store`.
+- **Index checks.** Out-of-range array and `dbCell` indexes, and bad key names, are errors with a message, not crashes.
 - **Errors do not corrupt memory.** A runtime error stops that program or request cleanly. In a web server, the request gets a 500 page and the server keeps running.
 
 Memory use by mode:
 
-- **Web server (`run FILE -P PORT`).** Everything made while a request runs (text, struct values, database rows, decoded form and query values) is freed right after the response is sent. Memory stays flat no matter how many requests arrive. The server was measured at about 2 MB after 20,000 requests.
+- **Web server (`run FILE -P PORT`).** Request-temporary values (text, struct values, database rows, decoded form and query values) are freed after the response. The temporary allocation index and its high-water storage are reused; configured offline paths remain for the lifetime of the server.
 - **Scripts (`run FILE`).** Memory is released when the program ends.
 
 Tips for safe, clear code:
